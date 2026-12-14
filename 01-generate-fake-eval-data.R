@@ -30,5 +30,7 @@ eval_data <- cells %>%
     system,
     prompt_difficulty,
     requires_citation,
+    prompt_word_count = sample(20:100, size = n(), replace = TRUE) +
+      if_else(prompt_difficulty == "challenging", 20L, 0L),
     rubric_pass)
 
