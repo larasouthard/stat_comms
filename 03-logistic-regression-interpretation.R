@@ -2,7 +2,7 @@
 source("01-generate-fake-eval-data.R")
 source("02-logistic-regression.R")
 install.packages("remotes")
-remotes::install_github("larasouthard/guardrails@v0.1.0")
+remotes::install_github("larasouthard/guardrails@main", upgrade = "never")
 library(guardrails)
 
 #a categorical exmaple

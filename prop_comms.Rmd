@@ -1,0 +1,129 @@
+---
+title: "prop_comms()"
+author: "Lara Southard"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup}
+library(survey)
+library(dplyr)
+library(guardrails)
+library(ggplot2)
+
+data("api", package = "survey")
+
+```
+
+# My eyes think this is signficant, is it?
+
+Often, I will create a plot where I can see differences but need to contextualize how important they are. 
+
+```{r apistrat_plot}
+apistrat %>% 
+  count(sch.wide, stype) %>% 
+  group_by(stype) %>% 
+  mutate(percent = n/sum(n)) %>% 
+  ungroup() %>% 
+  ggplot(aes(x = stype, y = percent, fill = sch.wide))+
+  geom_col()+
+  geom_text(aes(label = paste0(round(percent*100, digits =0), "%, n = ",n, sep ="")),
+            position = position_stack(),
+            vjust =1)+
+  scale_fill_manual(values = c("Yes" = 'magenta3', "No" = 'lightgray'))+
+  scale_y_continuous(labels = scales::percent)+
+  theme_minimal()
+```
+Visually, `stype == 'H'` looks to have quite a different story than `E` or `M`. 
+
+In the context of the overall trends:
+
+```{r pressure, echo=FALSE}
+apistrat %>% 
+  count(sch.wide, stype) %>% 
+  group_by(stype) %>% 
+  mutate(percent = n/sum(n)) %>% 
+  ungroup() %>% 
+  rbind( apistrat %>% 
+  count(sch.wide) %>% 
+  mutate(percent = n/sum(n)) %>% 
+  ungroup() %>%
+    mutate(stype = 'Overall')) %>% 
+  ggplot(aes(x = stype, y = percent, fill = sch.wide))+
+  geom_col()+
+  geom_text(aes(label = paste0(round(percent*100, digits =0), "%, n = ",n, sep ="")),
+            position = position_stack(),
+            vjust =1)+
+  scale_fill_manual(values = c("Yes" = 'magenta', "No" = 'lightgray'))+
+  scale_y_continuous(labels = scales::percent)+
+  theme_minimal()
+```
+
+Now, we can see that M might be following this overall trend more closely than the others. This isn't driven by sample sizes because we are normalizing with proportions. But the important piece here becomes how can we talk about those differences in a meaningful way?
+
+Especially, in a way that is supported by M A T H. 
+
+## Overall/Benchmarking
+
+One of my favorite ways to come up with easy to digest sentences is to use a pooled result because it allows me to answer:
+"Overall, we see this trend in the result, but when I look at one slice, are they deviating from that overall trend?"
+
+By leveraging the `prop_comms()` function, with `compare = "overall"`, we can answer this above question: 
+
+```{r overall}
+overall <- prop_comms(apistrat,
+                           sch.wide ~ stype,
+                           weights = pw,
+                           compare = "overall")
+overall %>%
+  filter(outcome == "Yes")
+```
+
+```{r}
+overall %>% 
+   filter(significant  == T) %>% 
+  mutate(outcome = paste("Outcome:", outcome, sep = " "), 
+         comparison = 'Overall benchmark') %>% 
+  ggplot(aes(x = group, y = comparison)) +
+  geom_tile(aes(fill = difference_pp), color = "white", linewidth = .4) +
+  geom_text(aes(label = round(difference_pp, digits =0)), size = 2.6) +
+  facet_wrap(~outcome, ncol = 2) +
+  scale_fill_gradient2(
+    low = "#D78473", mid = "white", high = "#6D9CC3",
+    midpoint = 0,
+    na.value = "grey88",
+    name = "% pt gap (adj sig)") +
+  coord_equal() +
+  labs(title = "Signficant differences", 
+    subtitle = "Percentage point differences comparing group to all") +
+theme_minimal()+
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+Using this graph, we can say that `E` was `8 percentage points` lower than the overall and this was significant for `outcome = 'No'`. Conversely, `H` was `31 percentage points` lower than the overally for `outcome = 'Yes'`. 
+
+In case you want to just have a few sentneces, you can filter the final data frame and pull the `interpret` column:
+```{r , overall_interpret}
+
+overall %>%  
+  filter(significant == T, 
+         group == 'E', 
+         outcome == 'Yes') %>% 
+  distinct(interpret)
+```
+
+## Pairwise
+
+This process can be repeated for all pairwise comparisons, by simply changing the `comparison` agrument to `pairwise` and adding the `by` argument. 
+This change allows you to directly compare each combination of stratum and group
+
+```{r pairwise}
+pairwise <- prop_comms(apistrat,
+  sch.wide ~ stype,
+  weights = pw,
+  by = yr.rnd,
+  compare = "pairwise")
+
+pairwise %>%
+  filter(outcome == "Yes")
+<!-- ``` -->
+
